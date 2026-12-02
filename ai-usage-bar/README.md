@@ -12,9 +12,10 @@ what is signed in on the Mac and of which kind: one provider at a time, with its
 | Claude API | same as Codex with an API key | Anthropic's cost report. Needs an Anthropic Admin key (`sk-ant-admin…`), added from the menu. |
 | OpenCode | same, or `limit 2h12m` while its free models are blocked | OpenCode's own database on the Mac (`~/.local/share/opencode/opencode.db`). |
 
-- **Automatic** (the default) shows the working provider whose tool was used last. The menu has one line per
-  signed-in provider; its submenu holds the account, the details and the actions. Providers that are not set
-  up are under "Add".
+- **Automatic** (the default) follows the app in front: switch to the Claude, Codex (ChatGPT) or OpenCode app
+  and the menu bar shows that provider at once. After a terminal or code editor comes to the front, it shows
+  the provider whose command-line tool wrote its files last. The menu has one line per signed-in provider;
+  its submenu holds the account, the details and the actions. Providers that are not set up are under "Add".
 - **Credit left:** neither Anthropic nor OpenAI lets a program read the credit left on an account, so API
   providers show the spending this month and today, in US dollars, with days counted in UTC. Set a monthly
   budget from the menu and the top line shows what is left of it (`$37.60 left`). Admin keys read the spending

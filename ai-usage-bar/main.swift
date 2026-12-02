@@ -674,10 +674,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "selectedProvider") }
     }
 
-    /// The provider the menu bar shows. Automatic: the working one whose tool was used last.
+    /// The provider of the app you last brought to the front: Claude, Codex or ChatGPT, OpenCode.
+    /// nil after a terminal or code editor comes to the front, or before any of these apps did.
+    private var frontProvider: String?
+
+    /// Which provider an app belongs to, by its bundle identifier; "" for a terminal or code editor,
+    /// where any of the command-line tools may be running; nil for any other app (changes nothing).
+    private static func provider(forApp bundleID: String) -> String? {
+        if bundleID.hasPrefix("com.openai.") { return "codex" }
+        if bundleID.hasPrefix("com.anthropic.") { return "claude" }
+        if bundleID.hasPrefix("ai.opencode.") { return "opencode" }
+        let terminals = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
+                         "net.kovidgoyal.kitty", "com.github.wez.wezterm", "io.alacritty", "com.microsoft.VSCode",
+                         "com.todesktop.230313mzl4w4u92", "dev.zed.Zed"]
+        return terminals.contains(bundleID) ? "" : nil
+    }
+
+    @objc private func appActivated(_ note: Notification) {
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              let id = app.bundleIdentifier, let provider = Self.provider(forApp: id) else { return }
+        frontProvider = provider.isEmpty ? nil : provider
+        render()
+    }
+
+    /// The provider the menu bar shows. Automatic: the provider of the app last brought to the front;
+    /// after a terminal or editor, the working one whose command-line tool wrote its files last.
     private var shown: Provider {
         if choice != Self.automatic, let chosen = providers.first(where: { $0.id == choice }) { return chosen }
         let working = providers.filter { $0.reading != nil }
+        if let front = frontProvider, let provider = working.first(where: { $0.id == front }) { return provider }
         return working.max { ($0.lastUsed() ?? .distantPast) < ($1.lastUsed() ?? .distantPast) }
             ?? providers.first { $0.isSetUp() } ?? providers[0]
     }
@@ -720,6 +745,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(refreshAllSoon), name: NSWorkspace.didWakeNotification, object: nil)
         center.addObserver(self, selector: #selector(refreshAllSoon), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        // Switching apps redraws at once, so Automatic follows the app in front.
+        center.addObserver(self, selector: #selector(appActivated(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        if let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, let provider = Self.provider(forApp: front) {
+            frontProvider = provider.isEmpty ? nil : provider
+        }
         // Every 30 seconds: update the providers that are due, and redraw so refill times count down.
         let clock = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -889,7 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let auto = NSMenuItem(title: "Automatic: last used (\(shown.name))", action: #selector(choose(_:)), keyEquivalent: "")
+        let auto = NSMenuItem(title: "Automatic: app in front (\(shown.name))", action: #selector(choose(_:)), keyEquivalent: "")
         auto.target = self
         auto.representedObject = Self.automatic
         auto.state = choice == Self.automatic ? .on : .off
